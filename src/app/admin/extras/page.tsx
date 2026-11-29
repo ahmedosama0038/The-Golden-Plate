@@ -13,6 +13,7 @@ import { compressImage } from '@/lib/compressImage'
 // الإكسترا زي المنتج: يا إما سعر واحد، يا إما أحجام بأسعار
 type ExtraFormState = {
   name: string
+  nameAr: string
   description: string
   imageFile: File | null
   hasSizes: boolean
@@ -30,6 +31,7 @@ const validSizeRows = (sizes: ExtraFormState['sizes']) =>
 
 const EMPTY_FORM: ExtraFormState = {
   name: '',
+  nameAr: '',
   description: '',
   imageFile: null,
   hasSizes: false,
@@ -61,8 +63,7 @@ export default function AdminExtrasPage() {
     const file = e.target.files?.[0] ?? null
     if (!file) {
       setForm((f) => ({ ...f, imageFile: null }))
-      // في handleImage
-setPreview(selectedExtra?.image ?? null)
+      setPreview(selectedExtra?.image ?? null)
       return
     }
     setCompressing(true)
@@ -92,6 +93,7 @@ setPreview(selectedExtra?.image ?? null)
       }
       const payload = {
         name: data.name.trim(),
+        nameAr: data.nameAr.trim(),
         description: data.description.trim(),
         imageFile: data.imageFile,
         price: data.hasSizes ? 0 : Number(data.price),
@@ -111,12 +113,13 @@ setPreview(selectedExtra?.image ?? null)
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-extras'] })
       queryClient.invalidateQueries({ queryKey: ['extras'] })
+      queryClient.invalidateQueries({ queryKey: ['products'] })
       toast.success(selectedExtra ? 'Extra updated successfully' : 'Extra added successfully')
       closeModal()
     },
-   onError: (err: unknown) => {
-  toast.error('Operation failed', getErrorMessage(err, 'Operation failed'))
-},
+    onError: (err: unknown) => {
+      toast.error('Operation failed', getErrorMessage(err, 'Operation failed'))
+    },
   })
 
   // 3. حذف
@@ -134,12 +137,12 @@ setPreview(selectedExtra?.image ?? null)
 
   const openModal = (extra: Extra | null = null) => {
     setSelectedExtra(extra)
-  // في openModal
-setPreview(extra?.image ?? null)
+    setPreview(extra?.image ?? null)
     if (extra) {
       setForm({
-        name: extra.name,
-       description: extra.description ?? '',
+        name: extra.name_en || extra.name,
+        nameAr: extra.name_ar ?? '',
+        description: extra.description ?? '',
         imageFile: null,
         hasSizes: !!extra.hasSizes,
         price: extra.hasSizes ? '' : String(extra.price ?? ''),
@@ -221,6 +224,7 @@ setPreview(extra?.image ?? null)
                   <tr>
                     <th>ID</th>
                     <th>Extra Name</th>
+                    <th>Arabic</th>
                     <th>Price</th>
                     <th>Sizes</th>
                     <th>Status</th>
@@ -231,7 +235,8 @@ setPreview(extra?.image ?? null)
                   {extras.map((extra) => (
                     <tr key={extra.id}>
                       <td style={{ fontWeight: 600, color: 'var(--adm-muted)', width: '80px' }}>#{extra.id}</td>
-                      <td style={{ fontWeight: 600, textTransform: 'capitalize' }}>{extra.name}</td>
+                      <td style={{ fontWeight: 600, textTransform: 'capitalize' }}>{extra.name_en || extra.name}</td>
+                      <td style={{ color: 'var(--adm-muted)' }} dir="rtl">{extra.name_ar || '—'}</td>
                       <td style={{ fontWeight: 600 }}>{priceLabel(extra)}</td>
                       <td style={{ color: 'var(--adm-muted)', fontSize: '0.85rem' }}>
                         {extra.hasSizes && extra.sizes?.length
@@ -289,6 +294,19 @@ setPreview(extra?.image ?? null)
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="e.g. Extra Cheese..."
+                style={{ background: 'transparent', border: '1px solid var(--adm-border)', borderRadius: '6px', color: 'var(--adm-text)', padding: '0.6rem', width: '100%', outline: 'none' }}
+              />
+            </div>
+
+            {/* الاسم بالعربي */}
+            <div style={{ marginBottom: '1rem' }}>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--adm-muted)', marginBottom: '0.4rem' }}>Extra Name (Arabic)</label>
+              <input
+                type="text"
+                dir="rtl"
+                value={form.nameAr}
+                onChange={(e) => setForm({ ...form, nameAr: e.target.value })}
+                placeholder="مثال: جبنة زيادة"
                 style={{ background: 'transparent', border: '1px solid var(--adm-border)', borderRadius: '6px', color: 'var(--adm-text)', padding: '0.6rem', width: '100%', outline: 'none' }}
               />
             </div>

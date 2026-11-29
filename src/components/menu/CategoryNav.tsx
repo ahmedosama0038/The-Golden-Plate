@@ -2,6 +2,7 @@
 
 import { Category } from '@/types'
 import { useLang } from '@/lib/i18n'
+import { pickLocalized } from '@/lib/localized'
 
 interface Props {
   categories: Category[]
@@ -20,7 +21,7 @@ const getIconClass = (name: string) => {
 }
 
 export default function CategoryNav({ categories, active, onSelect, isLoading }: Props) {
-  const { t } = useLang()
+  const { t, lang } = useLang()
 
   if (isLoading) {
     return (
@@ -47,14 +48,15 @@ export default function CategoryNav({ categories, active, onSelect, isLoading }:
 
       {categories.map((cat) => {
         const isActive = String(active) === String(cat.id)
+        const label = pickLocalized(cat, 'name', lang)
         return (
           <button
             key={cat.id}
             className={`cat-btn${isActive ? ' active' : ''}`}
             onClick={() => onSelect(cat.id)}
           >
-            <i className={getIconClass(cat.name)} />
-            <span className="cat-label">{cat.name}</span>
+            <i className={getIconClass(`${cat.name_en ?? ''} ${cat.name_ar ?? ''} ${cat.name}`)} />
+            <span className="cat-label">{label}</span>
           </button>
         )
       })}

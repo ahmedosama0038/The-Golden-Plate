@@ -188,7 +188,9 @@ export interface ReservationFormData {
 export interface Category {
   id:            number
   name:          string
-  categoryImage: string | null  // الاسم الحقيقي من الـ API
+  name_en?:      string | null
+  name_ar?:      string | null
+  categoryImage: string | null
 }
 
 export interface CreateProductDto {
@@ -209,13 +211,15 @@ export interface ExtraSize {
 export interface Extra {
   id: string | number
   name: string
+  name_en?: string | null
+  name_ar?: string | null
   description?: string | null
   image?: string | null
-  price: number              // سعر الوحدة لو مفيهاش أحجام
+  price: number
   isAvailableAlone: boolean
   isDeleted?: boolean
   hasSizes?: boolean
-  sizes?: ExtraSize[]        // لو الإكسترا ليها أحجام
+  sizes?: ExtraSize[]
   createdAt?: string
 }
 // إكسترا اتحددت للسلة: السعر هو سعر الحجم المختار (لو ليها أحجام)
@@ -231,6 +235,7 @@ export interface CreateExtraDto {
   imageFile?: File | null
   hasSizes?: boolean
   sizes?: { size_name: string; price: number }[]
+  nameAr?: string
 }
 
 

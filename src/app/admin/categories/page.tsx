@@ -7,31 +7,33 @@ import type { Category } from '@/types'
 import TopBar from '@/components/admin/TopBar'
 import { toast } from '@/lib/toast'
 import { getErrorMessage } from '@/lib/errors'
+
 export default function AdminCategoryPage() {
   const queryClient = useQueryClient()
   const [showModal, setShowModal] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null)
   const [categoryName, setCategoryName] = useState('')
+  const [categoryNameAr, setCategoryNameAr] = useState('')
 
   // جلب الأقسام
   const { data: categories = [], isLoading } = useQuery<Category[]>({
     queryKey: ['admin-categories'],
     queryFn: categoryApi.getAll,
   })
-// ── Mutation الإضافة والتعديل بعد تعديل الـ FormData ──
+
+  // ── Mutation الإضافة والتعديل ──
   const saveMutation = useMutation({
     mutationFn: async () => {
-      // بنجهز الداتا اللي رايحة للـ API
-      const payload = { 
-        name: categoryName, 
-        imageFile: null // بنبعته null حالياً طالما مفيش زرار رفع صور في المودال ده
+      const payload = {
+        name: categoryName,
+        nameAr: categoryNameAr,
+        imageFile: null, // مفيش رفع صور في المودال ده حالياً
       }
 
       if (selectedCategory) {
         return categoryApi.update(selectedCategory.id, payload)
-      } else {
-        return categoryApi.create(payload)
       }
+      return categoryApi.create(payload)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-categories'] })
@@ -39,10 +41,9 @@ export default function AdminCategoryPage() {
       toast.success(selectedCategory ? 'Category updated successfully' : 'Category added successfully')
       closeModal()
     },
-   onError: (err: unknown) => {
-  // لإظهار تفاصيل الأيرور لو السيرفر رجع رسالة معينة
-  toast.error('Operation failed', getErrorMessage(err, 'Operation failed'))
-},
+    onError: (err: unknown) => {
+      toast.error('Operation failed', getErrorMessage(err, 'Operation failed'))
+    },
   })
 
   // Mutation الحذف
@@ -53,14 +54,15 @@ export default function AdminCategoryPage() {
       queryClient.invalidateQueries({ queryKey: ['categories'] })
       toast.success('Category deleted successfully')
     },
-   onError: () => {
-  toast.error('Failed to delete category')
-},
+    onError: () => {
+      toast.error('Failed to delete category')
+    },
   })
 
   const openModal = (category: Category | null = null) => {
     setSelectedCategory(category)
-    setCategoryName(category ? category.name : '')
+    setCategoryName(category ? (category.name_en || category.name) : '')
+    setCategoryNameAr(category?.name_ar ?? '')
     setShowModal(true)
   }
 
@@ -68,13 +70,14 @@ export default function AdminCategoryPage() {
     setShowModal(false)
     setSelectedCategory(null)
     setCategoryName('')
+    setCategoryNameAr('')
   }
 
   return (
     <>
       <TopBar title="Categories" />
       <div className="adm-content">
-        
+
         {/* Toolbar */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1.2rem' }}>
           <button className="adm-btn primary" onClick={() => openModal()}>
@@ -107,6 +110,7 @@ export default function AdminCategoryPage() {
                   <tr>
                     <th>ID</th>
                     <th>Category Name</th>
+                    <th>Arabic</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -114,7 +118,8 @@ export default function AdminCategoryPage() {
                   {categories.map((cat) => (
                     <tr key={cat.id}>
                       <td style={{ fontWeight: 600, color: 'var(--adm-muted)', width: '80px' }}>#{cat.id}</td>
-                      <td style={{ fontWeight: 600, textTransform: 'capitalize' }}>{cat.name}</td>
+                      <td style={{ fontWeight: 600, textTransform: 'capitalize' }}>{cat.name_en || cat.name}</td>
+                      <td style={{ color: 'var(--adm-muted)' }} dir="rtl">{cat.name_ar || '—'}</td>
                       <td style={{ width: '120px' }}>
                         <div style={{ display: 'flex', gap: '0.4rem' }}>
                           <button className="adm-btn ghost" onClick={() => openModal(cat)}>
@@ -144,14 +149,14 @@ export default function AdminCategoryPage() {
         )}
       </div>
 
-      {/* Pop-up Modal الصغير المدمج للإضافة والتعديل سريعاً */}
+      {/* Pop-up Modal للإضافة والتعديل */}
       {showModal && (
         <div className="adm-modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div className="adm-modal-card" style={{ background: 'var(--adm-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '400px' }}>
             <h3 style={{ marginBottom: '1rem', color: 'var(--adm-gold)' }}>
               {selectedCategory ? 'Edit Category' : 'Add New Category'}
             </h3>
-            
+
             <div style={{ marginBottom: '1.2rem' }}>
               <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--adm-muted)', marginBottom: '0.4rem' }}>Category Name</label>
               <input
@@ -163,11 +168,23 @@ export default function AdminCategoryPage() {
               />
             </div>
 
+            <div style={{ marginBottom: '1.2rem' }}>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--adm-muted)', marginBottom: '0.4rem' }}>Category Name (Arabic)</label>
+              <input
+                type="text"
+                dir="rtl"
+                value={categoryNameAr}
+                onChange={(e) => setCategoryNameAr(e.target.value)}
+                placeholder="مثال: بيتزا، مشروبات..."
+                style={{ background: 'transparent', border: '1px solid var(--adm-border)', borderRadius: '6px', color: 'var(--adm-text)', padding: '0.6rem', width: '100%', outline: 'none' }}
+              />
+            </div>
+
             <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
               <button className="adm-btn ghost" onClick={closeModal}>Cancel</button>
-              <button 
-                className="adm-btn primary" 
-                disabled={saveMutation.isPending || !categoryName.trim()} 
+              <button
+                className="adm-btn primary"
+                disabled={saveMutation.isPending || !categoryName.trim()}
                 onClick={() => saveMutation.mutate()}
               >
                 {saveMutation.isPending ? 'Saving...' : 'Save'}

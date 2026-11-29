@@ -99,26 +99,26 @@ export const categoryApi = {
     const response = await api.get('/categories')
     return response.data.data || response.data
   },
-  create: async (data: { name: string; description?: string; imageFile?: File | null }) => {
+
+  create: async (data: { name: string; nameAr?: string; description?: string; imageFile?: File | null }) => {
     const formData = new FormData()
     const nameEn = data.name.trim()
     formData.append('name', nameEn)
     formData.append('name_en', nameEn)
-    // الباك بيرفض name_ar الفاضي، فبنستخدم الاسم الإنجليزي (مفيش حقل عربي في فورم الأقسام لسه)
-    formData.append('name_ar', nameEn)
-    formData.append('description', data.description ?? data.name)
+    formData.append('name_ar', data.nameAr?.trim() || nameEn)
+    formData.append('description', data.description ?? nameEn)
     if (data.imageFile) formData.append('image', data.imageFile)
     return api.post('/categories', formData)
   },
 
-  update: async (id: string | number, data: { name: string; description?: string; imageFile?: File | null }) => {
+  update: async (id: string | number, data: { name: string; nameAr?: string; description?: string; imageFile?: File | null }) => {
     const formData = new FormData()
     const nameEn = data.name.trim()
     formData.append('_method', 'PUT')
     formData.append('name', nameEn)
     formData.append('name_en', nameEn)
-    formData.append('name_ar', nameEn)
-    formData.append('description', data.description ?? data.name)
+    formData.append('name_ar', data.nameAr?.trim() || nameEn)
+    formData.append('description', data.description ?? nameEn)
     if (data.imageFile) formData.append('image', data.imageFile)
     return api.post(`/categories/${Number(id)}`, formData)
   },
@@ -222,10 +222,7 @@ export const customerApi = {
 }
 
 // ── 7️⃣ الإضافات (Extra) ──
-// موديل ريم: الإكسترا بتتضاف وتتعدل من مسارات المنتجات بالـ id،
-// والإكسترا ممكن يبقى ليها أحجام بأسعار زي المنتج بالظبط.
-// الإكسترا = منتج جوه قسم اسمه "Extra" (أحمد أكد، وظاهر في categories?include_extra=1).
-// بنجيب رقم القسم بالاسم مش برقم ثابت، ولو القسم مش موجود الحفظ بيقف برسالة واضحة.
+
 const EXTRA_CATEGORY_NAME = 'extra'
 
 export const getExtraCategoryId = async (): Promise<number> => {
@@ -242,6 +239,8 @@ export const getExtraCategoryId = async (): Promise<number> => {
 export interface RawExtra {
   id: number | string
   name?: string
+  name_en?: string | null
+  name_ar?: string | null
   description?: string | null
   image?: string | null
   base_price?: number | string
@@ -291,8 +290,8 @@ const buildExtraFormData = (
   const desc = data.description?.trim() || nameEn
   fd.append('name', nameEn)
   fd.append('name_en', nameEn)
-  // الباك بيرفض name_ar الفاضي، فبنستخدم الاسم الإنجليزي (مفيش حقل عربي في فورم الإكسترا لسه)
-  fd.append('name_ar', nameEn)
+  // الباك بيرفض name_ar الفاضي، فلو الاسم العربي فاضي بنستخدم الإنجليزي
+  fd.append('name_ar', data.nameAr?.trim() || nameEn)
   fd.append('description', desc)
   fd.append('description_en', desc)
   fd.append('is_active', data.isAvailableAlone ? '1' : '0')
