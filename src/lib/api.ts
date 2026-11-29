@@ -99,10 +99,13 @@ export const categoryApi = {
     const response = await api.get('/categories')
     return response.data.data || response.data
   },
-
   create: async (data: { name: string; description?: string; imageFile?: File | null }) => {
     const formData = new FormData()
-    formData.append('name', data.name)
+    const nameEn = data.name.trim()
+    formData.append('name', nameEn)
+    formData.append('name_en', nameEn)
+    // الباك بيرفض name_ar الفاضي، فبنستخدم الاسم الإنجليزي (مفيش حقل عربي في فورم الأقسام لسه)
+    formData.append('name_ar', nameEn)
     formData.append('description', data.description ?? data.name)
     if (data.imageFile) formData.append('image', data.imageFile)
     return api.post('/categories', formData)
@@ -110,8 +113,11 @@ export const categoryApi = {
 
   update: async (id: string | number, data: { name: string; description?: string; imageFile?: File | null }) => {
     const formData = new FormData()
+    const nameEn = data.name.trim()
     formData.append('_method', 'PUT')
-    formData.append('name', data.name)
+    formData.append('name', nameEn)
+    formData.append('name_en', nameEn)
+    formData.append('name_ar', nameEn)
     formData.append('description', data.description ?? data.name)
     if (data.imageFile) formData.append('image', data.imageFile)
     return api.post(`/categories/${Number(id)}`, formData)
