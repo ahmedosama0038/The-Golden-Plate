@@ -245,14 +245,15 @@ export type ExtraFormData = {
   isAvailableAlone: boolean
 }
 
-// ─── Orders (شكل ريم الحقيقي) ──────────────────────────────
 export type ApiOrderStatus =
   | 'pending'
   | 'preparing'
+  | 'ready'
   | 'delivered'
   | 'cancelled'
   | 'completed'
 
+export type ApiOrderType = 'delivery' | 'reservation' | 'dine_in'
 export interface ApiOrderItemExtra {
   id: number
   name: string
@@ -270,20 +271,22 @@ export interface ApiOrderItem {
   subtotal: number
   extras?: ApiOrderItemExtra[]
 }
+export interface ApiCustomer {
+  id: number
+  name: string
+  phone: string
+  last_address: string | null
+}
 
 export interface ApiOrder {
   id: number
-  order_type: 'delivery' | 'reservation'
+  order_type: ApiOrderType
+  table_number: string | null
   status: ApiOrderStatus
   total_price: number
   is_reviewed: boolean
   can_review: boolean
-  customer: {
-    id: number
-    name: string
-    phone: string
-    last_address: string | null
-  }
+  customer: ApiCustomer | null
   address: string | null
   latitude: number | null
   longitude: number | null

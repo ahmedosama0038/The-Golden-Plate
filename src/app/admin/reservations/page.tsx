@@ -18,10 +18,11 @@ const STATUS_COLORS: Record<ApiOrderStatus, string> = {
   delivered: 'green',
   completed: 'gold',
   cancelled: 'red',
+  ready: 'blue',
 }
 
 const STATUSES: ApiOrderStatus[] = [
-  'pending', 'preparing', 'delivered', 'completed', 'cancelled',
+  'pending', 'preparing', 'delivered', 'completed', 'cancelled', 'ready',
 ]
 const ALL_FILTERS: ('all' | ApiOrderStatus)[] = ['all', ...STATUSES]
 
@@ -137,9 +138,9 @@ export default function ReservationsPage() {
                   <tr key={r.id}>
                     <td style={{ color: 'var(--adm-gold)', fontWeight: 600 }}>#{r.id}</td>
                     <td>
-                      <div style={{ fontWeight: 600, color: '#fff' }}>{r.customer.name}</div>
+                    <div style={{ fontWeight: 600, color: '#fff' }}>{r.customer?.name ?? '—'}</div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--adm-muted)' }}>
-                        {r.customer.phone}
+                     {r.customer?.phone ?? '—'}
                       </div>
                     </td>
                     <td>{r.date_only ?? '—'}</td>

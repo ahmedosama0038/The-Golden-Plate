@@ -8,7 +8,7 @@ export const toWaNumber = (phone: string) => {
 }
 
 export const buildCustomerMessage = (o: ApiOrder): string => {
-  const name = o.customer.name
+  const name = o.customer?.name ?? ''
   const isRes = o.order_type === 'reservation'
   const kind = isRes ? 'حجزك' : 'طلبك'
 
@@ -19,6 +19,8 @@ export const buildCustomerMessage = (o: ApiOrder): string => {
       return isRes
         ? `أهلاً ${name}، بنجهّز حجزك رقم #${o.id} (${o.date_only ?? ''} ${o.time_only?.slice(0, 5) ?? ''}) ومستنينك.`
         : `أهلاً ${name}، طلبك رقم #${o.id} بنجهّزه دلوقتي.`
+    case 'ready':
+      return `أهلاً ${name}، طلبك رقم #${o.id} جاهز.`
     case 'delivered':
       return `أهلاً ${name}، طلبك رقم #${o.id} في الطريق ليك. بالهنا والشفا!`
     case 'completed':
@@ -33,6 +35,8 @@ export const buildCustomerMessage = (o: ApiOrder): string => {
 }
 
 export const openCustomerWhatsApp = (o: ApiOrder) => {
+  // طلبات الصالة (dine_in) مفيهاش عميل ولا رقم
+  if (!o.customer) return
   const url = `https://wa.me/${toWaNumber(o.customer.phone)}?text=${encodeURIComponent(
     buildCustomerMessage(o)
   )}`

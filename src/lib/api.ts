@@ -1,5 +1,6 @@
 /// ─── API Layer ──────────────────────────────────────────────
-import { CreateProductDto, Extra, ExtraSize, CreateExtraDto, ApiProduct } from '@/types'
+import { CreateProductDto, Extra, ExtraSize, CreateExtraDto, ApiProduct, ApiOrder } from '@/types'
+
 import axios from 'axios'
 import { ReservationData } from './schemas'
 
@@ -177,6 +178,49 @@ export const orderApi = {
   },
 }
 
+
+// ── المطبخ (Kitchen) ──
+export type KitchenStatus = 'preparing' | 'ready'
+
+export const kitchenApi = {
+  getAll: async (): Promise<ApiOrder[]> => {
+    const response = await api.get('/kitchen/orders')
+    const list = response.data.data ?? response.data
+    return Array.isArray(list) ? (list as ApiOrder[]) : []
+  },
+  updateStatus: (id: string | number, status: KitchenStatus) =>
+    api.patch(`/kitchen/orders/${Number(id)}/status`, { status }),
+}
+
+// ── طلب صالة من الكاشير (من غير عميل) ──
+export interface CreateDineInPayload {
+  customer_id: null
+  order_type: 'dine_in'
+  table_number: string
+  notes?: string
+  items: {
+    product_id: number
+    size_id: number | null
+    quantity: number
+    extras?: { id: number; size_id: number | null }[]
+  }[]
+}
+
+export const cashierApi = {
+  createDineIn: async (payload: CreateDineInPayload) => {
+    const response = await api.post('/orders', payload)
+    return response.data
+  },
+}
+
+export const dashboardApi = {
+  // آخر 5 طلبات (من /dashboard/overview)، بديل مؤقت للكاشير
+  recentOrders: async (): Promise<ApiOrder[]> => {
+    const response = await api.get('/dashboard/overview')
+    const list = response.data?.data?.recent_orders
+    return Array.isArray(list) ? (list as ApiOrder[]) : []
+  },
+}
 // ── 4️⃣ التقييمات (Reviews) — مربوطة بـ order_id ──
 export interface CreateReviewPayload {
   order_id: number

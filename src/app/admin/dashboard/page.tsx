@@ -191,7 +191,7 @@ const { data: reviewsRaw = [] } = useQuery<ApiReview[]>({
                   <tr key={order.id} className="adm-table-row-v2">
                     <td className="order-id-cell">#{order.id}</td>
                     <td style={{ textTransform: 'capitalize' }}>{order.order_type}</td>
-                    <td className="customer-cell">{order.customer.name}</td>
+                  <td className="customer-cell">{order.customer?.name ?? '—'}</td>
                     <td className="items-cell">
                       {order.items.length > 0
                         ? order.items

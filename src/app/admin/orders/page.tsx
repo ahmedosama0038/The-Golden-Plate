@@ -1,102 +1,116 @@
 // ============================================================
 //  admin/orders/page.tsx — طلبات الدليفري (من باك )
 // ============================================================
-'use client'
-import { getErrorMessage } from '@/lib/errors'
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import TopBar from '@/components/admin/TopBar'
-import { orderApi } from '@/lib/api'
-import { toast } from '@/lib/toast'
-import { openCustomerWhatsApp } from '@/lib/adminWhatsApp'
-import type { ApiOrder, ApiOrderStatus } from '@/types'
+"use client";
+import { getErrorMessage } from "@/lib/errors";
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import TopBar from "@/components/admin/TopBar";
+import { orderApi } from "@/lib/api";
+import { toast } from "@/lib/toast";
+import { openCustomerWhatsApp } from "@/lib/adminWhatsApp";
+import type { ApiOrder, ApiOrderStatus } from "@/types";
 
-const CURRENCY = 'ج.م'
-
+const CURRENCY = "ج.م";
 const STATUS_COLORS: Record<ApiOrderStatus, string> = {
-  pending: 'yellow',
-  preparing: 'blue',
-  delivered: 'green',
-  completed: 'gold',
-  cancelled: 'red',
-}
+  pending: "yellow",
+  preparing: "blue",
+  ready: "blue",
+  delivered: "green",
+  completed: "gold",
+  cancelled: "red",
+};
 
 const STATUSES: ApiOrderStatus[] = [
-  'pending', 'preparing', 'delivered', 'completed', 'cancelled',
-]
-const ALL_FILTERS: ('all' | ApiOrderStatus)[] = ['all', ...STATUSES]
+  "pending",
+  "preparing",
+  "ready",
+  "delivered",
+  "completed",
+  "cancelled",
+];
+const ALL_FILTERS: ("all" | ApiOrderStatus)[] = ["all", ...STATUSES];
 
 export default function OrdersPage() {
-  const queryClient = useQueryClient()
-  const [filter, setFilter] = useState<'all' | ApiOrderStatus>('all')
+  const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<"all" | ApiOrderStatus>("all");
 
-  const { data: orders = [], isLoading, isError, error } = useQuery<ApiOrder[]>({
-    queryKey: ['admin-orders'],
+  const {
+    data: orders = [],
+    isLoading,
+    isError,
+    error,
+  } = useQuery<ApiOrder[]>({
+    queryKey: ["admin-orders"],
     queryFn: orderApi.getAll,
     refetchInterval: 30_000,
-  })
+  });
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: ApiOrderStatus }) =>
       orderApi.updateStatus(id, status),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-orders'] })
-      toast.success('تم تحديث الحالة')
+      queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
+      toast.success("تم تحديث الحالة");
     },
-   onError: (err: unknown) => {
-  toast.error(getErrorMessage(err, 'تعذر تحديث الحالة'))
-},
-  })
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err, "تعذر تحديث الحالة"));
+    },
+  });
 
   const handleStatusChange = (order: ApiOrder, status: ApiOrderStatus) => {
-    if (status === order.status) return
+    if (status === order.status) return;
 
-    if (status === 'cancelled') {
-      toast.confirm(
-        'Cancel Order',
-        `إلغاء الطلب #${order.id}؟`,
-        () => statusMutation.mutate({ id: order.id, status })
-      )
-      return
+    if (status === "cancelled") {
+      toast.confirm("Cancel Order", `إلغاء الطلب #${order.id}؟`, () =>
+        statusMutation.mutate({ id: order.id, status }),
+      );
+      return;
     }
-    statusMutation.mutate({ id: order.id, status })
-  }
+    statusMutation.mutate({ id: order.id, status });
+  };
 
   const deliveryOrders = orders
-    .filter((o) => o.order_type === 'delivery')
-    .sort((a, b) => b.id - a.id)
+    .filter((o) => o.order_type === "delivery")
+    .sort((a, b) => b.id - a.id);
 
   const filtered = deliveryOrders.filter(
-    (o) => filter === 'all' || o.status === filter
-  )
+    (o) => filter === "all" || o.status === filter,
+  );
 
   return (
     <>
       <TopBar title="Orders" />
       <div className="adm-content">
-
         {/* Filter Tabs */}
-        <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '1.2rem', flexWrap: 'wrap' }}>
+        <div
+          style={{
+            display: "flex",
+            gap: "0.4rem",
+            marginBottom: "1.2rem",
+            flexWrap: "wrap",
+          }}
+        >
           {ALL_FILTERS.map((s) => {
             const count =
-              s === 'all'
+              s === "all"
                 ? deliveryOrders.length
-                : deliveryOrders.filter((o) => o.status === s).length
+                : deliveryOrders.filter((o) => o.status === s).length;
             return (
               <button
                 key={s}
                 onClick={() => setFilter(s)}
                 className="adm-btn ghost"
                 style={{
-                  fontSize: '0.72rem',
-                  borderColor: filter === s ? 'var(--adm-gold)' : undefined,
-                  color: filter === s ? 'var(--adm-gold)' : undefined,
-                  textTransform: 'capitalize',
+                  fontSize: "0.72rem",
+                  borderColor: filter === s ? "var(--adm-gold)" : undefined,
+                  color: filter === s ? "var(--adm-gold)" : undefined,
+                  textTransform: "capitalize",
                 }}
               >
                 {s} ({count})
               </button>
-            )
+            );
           })}
         </div>
 
@@ -118,8 +132,14 @@ export default function OrdersPage() {
           <div className="adm-table-wrap">
             <div className="adm-table-header">
               <div className="adm-table-title">
-                Delivery Orders{' '}
-                <span style={{ color: 'var(--adm-muted)', fontSize: '0.8rem', fontFamily: 'Montserrat' }}>
+                Delivery Orders{" "}
+                <span
+                  style={{
+                    color: "var(--adm-muted)",
+                    fontSize: "0.8rem",
+                    fontFamily: "Montserrat",
+                  }}
+                >
                   ({filtered.length})
                 </span>
               </div>
@@ -141,28 +161,55 @@ export default function OrdersPage() {
               <tbody>
                 {filtered.map((order) => (
                   <tr key={order.id}>
-                    <td style={{ color: 'var(--adm-gold)', fontWeight: 600 }}>#{order.id}</td>
-                    <td style={{ fontWeight: 600 }}>{order.customer.name}</td>
-                    <td style={{ color: 'var(--adm-muted)' }}>{order.customer.phone}</td>
-                    <td style={{ color: 'var(--adm-muted)', maxWidth: '180px' }}>
-                      {order.address ?? '—'}
+                    <td style={{ color: "var(--adm-gold)", fontWeight: 600 }}>
+                      #{order.id}
                     </td>
-                    <td style={{ color: 'var(--adm-muted)', maxWidth: '240px' }}>
-                     {order.items.map((i) => (
-  <div key={i.id}>
-    {i.product_name}
-    {i.size_name ? ` (${i.size_name})` : ''} x{i.quantity}
-    {i.extras && i.extras.length > 0 && (
-      <div style={{ fontSize: '0.72rem', opacity: 0.8, paddingInlineStart: '0.6rem' }}>
-        + {i.extras
-          .map((e) => e.name + (e.size_name ? ` (${e.size_name})` : ''))
-          .join(', ')}
-      </div>
-    )}
-  </div>
-))}
+                    <td style={{ fontWeight: 600 }}>
+                      {order.customer?.name ?? "—"}
+                    </td>
+                    <td style={{ color: "var(--adm-muted)" }}>
+                      {order.customer?.phone ?? "—"}
+                    </td>
+                    <td
+                      style={{ color: "var(--adm-muted)", maxWidth: "180px" }}
+                    >
+                      {order.address ?? "—"}
+                    </td>
+                    <td
+                      style={{ color: "var(--adm-muted)", maxWidth: "240px" }}
+                    >
+                      {order.items.map((i) => (
+                        <div key={i.id}>
+                          {i.product_name}
+                          {i.size_name ? ` (${i.size_name})` : ""} x{i.quantity}
+                          {i.extras && i.extras.length > 0 && (
+                            <div
+                              style={{
+                                fontSize: "0.72rem",
+                                opacity: 0.8,
+                                paddingInlineStart: "0.6rem",
+                              }}
+                            >
+                              +{" "}
+                              {i.extras
+                                .map(
+                                  (e) =>
+                                    e.name +
+                                    (e.size_name ? ` (${e.size_name})` : ""),
+                                )
+                                .join(", ")}
+                            </div>
+                          )}
+                        </div>
+                      ))}
                       {order.notes && (
-                        <div style={{ fontSize: '0.72rem', marginTop: '0.3rem', opacity: 0.8 }}>
+                        <div
+                          style={{
+                            fontSize: "0.72rem",
+                            marginTop: "0.3rem",
+                            opacity: 0.8,
+                          }}
+                        >
                           📝 {order.notes}
                         </div>
                       )}
@@ -171,50 +218,62 @@ export default function OrdersPage() {
                       {order.total_price} {CURRENCY}
                     </td>
                     <td>
-                      <span className={`adm-badge ${STATUS_COLORS[order.status]}`}>
+                      <span
+                        className={`adm-badge ${STATUS_COLORS[order.status]}`}
+                      >
                         {order.status}
                       </span>
                       <select
                         value={order.status}
                         disabled={statusMutation.isPending}
                         onChange={(e) =>
-                          handleStatusChange(order, e.target.value as ApiOrderStatus)
+                          handleStatusChange(
+                            order,
+                            e.target.value as ApiOrderStatus,
+                          )
                         }
                         style={{
-                          display: 'block',
-                          marginTop: '0.4rem',
-                          background: 'var(--adm-bg)',
-                          border: '1px solid var(--adm-border)',
-                          borderRadius: '6px',
-                          color: 'var(--adm-text)',
-                          padding: '0.25rem 0.4rem',
-                          fontSize: '0.72rem',
+                          display: "block",
+                          marginTop: "0.4rem",
+                          background: "var(--adm-bg)",
+                          border: "1px solid var(--adm-border)",
+                          borderRadius: "6px",
+                          color: "var(--adm-text)",
+                          padding: "0.25rem 0.4rem",
+                          fontSize: "0.72rem",
                         }}
                       >
                         {STATUSES.map((s) => (
-                          <option key={s} value={s}>{s}</option>
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
                         ))}
                       </select>
-                      <button
-                        type="button"
-                        onClick={() => openCustomerWhatsApp(order)}
-                        style={{
-                          display: 'block',
-                          marginTop: '0.4rem',
-                          background: '#25D366',
-                          color: '#000',
-                          border: 'none',
-                          borderRadius: '6px',
-                          padding: '0.3rem 0.6rem',
-                          fontSize: '0.72rem',
+                     {order.customer && (
+  <button
+    type="button"
+    onClick={() => openCustomerWhatsApp(order)}
+     style={{
+                          display: "block",
+                          marginTop: "0.4rem",
+                          background: "#25D366",
+                          color: "#000",
+                          border: "none",
+                          borderRadius: "6px",
+                          padding: "0.3rem 0.6rem",
+                          fontSize: "0.72rem",
                           fontWeight: 600,
-                          cursor: 'pointer',
+                          cursor: "pointer",
                         }}
-                      >
-                        <i className="fa-brands fa-whatsapp" /> WhatsApp
-                      </button>
+  >
+    <i className="fa-brands fa-whatsapp" /> WhatsApp
+  </button>
+)}
+
                     </td>
-                    <td style={{ color: 'var(--adm-muted)', fontSize: '0.75rem' }}>
+                    <td
+                      style={{ color: "var(--adm-muted)", fontSize: "0.75rem" }}
+                    >
                       {order.created_at.slice(0, 16)}
                     </td>
                   </tr>
@@ -232,5 +291,5 @@ export default function OrdersPage() {
         )}
       </div>
     </>
-  )
+  );
 }
