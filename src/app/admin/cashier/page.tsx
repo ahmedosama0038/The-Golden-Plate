@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import TopBar from '@/components/admin/TopBar'
-import { productApi, cashierApi, orderApi } from '@/lib/api'
+import { productApi, cashierApi } from '@/lib/api'
 import { pickLocalized } from '@/lib/localized'
 import { toast } from '@/lib/toast'
 import { getErrorMessage } from '@/lib/errors'
@@ -35,7 +35,6 @@ interface SentOrder {
   total: number
   items: string[]
   time: string
-  served?: boolean
 }
 
 const CURRENCY = 'ج.م'
@@ -201,19 +200,6 @@ export default function CashierPage() {
     },
     onError: (err: unknown) => {
       toast.error(getErrorMessage(err, 'تعذر تسجيل الطلب'))
-    },
-  })
-
-  // قفل الطلب (الكاشير مسموحله PATCH بالحالة completed)
-  const serveMutation = useMutation({
-    mutationFn: (id: number) => orderApi.updateStatus(id, 'completed'),
-    onSuccess: (_res, id) => {
-      saveSent(sent.map((o) => (o.id === id ? { ...o, served: true } : o)))
-      queryClient.invalidateQueries({ queryKey: ['kitchen-orders'] })
-      toast.success('تم قفل الطلب')
-    },
-    onError: (err: unknown) => {
-      toast.error(getErrorMessage(err, 'تعذر قفل الطلب'))
     },
   })
 
@@ -429,23 +415,6 @@ export default function CashierPage() {
                       ))}
                     </div>
                     <div style={{ fontWeight: 700 }}>{o.total} {CURRENCY}</div>
-
-                    {o.served ? (
-                      <div style={{ marginTop: '0.6rem', color: '#22c55e', fontSize: '0.8rem' }}>
-                        <i className="fa-solid fa-check-double" /> Served
-                      </div>
-                    ) : (
-                      <button
-                        className="adm-btn primary"
-                        style={{ width: '100%', justifyContent: 'center', marginTop: '0.7rem' }}
-                        disabled={serveMutation.isPending}
-                        onClick={() =>
-                          toast.confirm('Mark as served', `قفل الطلب #${o.id}؟`, () => serveMutation.mutate(o.id))
-                        }
-                      >
-                        <i className="fa-solid fa-check-double" /> Served
-                      </button>
-                    )}
                   </div>
                 ))}
               </div>
