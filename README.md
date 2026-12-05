@@ -23,11 +23,15 @@ A bilingual (Arabic / English) restaurant website and ordering system: browse th
 - Responsive layout and splash screen
 
 **Admin panel**
+- Role-based access (admin, cashier, kitchen): each role sees only its own pages and lands on its own screen after login
 - Dashboard and analytics (revenue, orders, weekly sales)
 - Orders and reservations with status updates and a WhatsApp button to contact the customer
+- Kitchen screen: live dine-in orders refreshed every 15 seconds, with start-preparing and ready actions
+- Cashier screen: create dine-in orders by table, with sizes and extras, sent straight to the kitchen
 - New-order sound alert
 - Menu management: add, edit, hide products, upload images, link extras to products
 - Extras, categories, customers and reviews management
+
 
 ## Tech stack
 
@@ -61,6 +65,12 @@ Open http://localhost:3000.
 | `npm run dev` | Start the dev server |
 | `npm run build` | Production build (includes type checking) |
 | `npm run start` | Run the production build |
+
+## Known limitations
+
+- The cashier cannot read order status: the backend restricts the orders endpoints to the admin role, so the cashier's "Sent orders" list is kept in the browser (localStorage) and the kitchen tracks status.
+- `/admin/settings` and `/admin/contact-info` are UI-only (settings are not saved to the backend; contact info is stored in localStorage).
+- The login cookie is httpOnly and set from a server action; the role cookie only drives the UI (the real authorization is enforced by the Laravel API).
 
 ## Notes
 
