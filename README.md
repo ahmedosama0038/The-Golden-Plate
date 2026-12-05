@@ -68,7 +68,7 @@ Open http://localhost:3000.
 
 ## Known limitations
 
-- The cashier cannot read order status: the backend restricts the orders endpoints to the admin role, so the cashier's "Sent orders" list is kept in the browser (localStorage) and the kitchen tracks status.
+- The cashier can close orders but cannot read them: the backend restricts the orders list to the admin role, so the cashier's "Sent orders" list is kept in the browser (localStorage). The kitchen tracks preparation status, and the backend does not enforce the order of status changes.orders" list is kept in the browser (localStorage) and the kitchen tracks status.
 - `/admin/settings` and `/admin/contact-info` are UI-only (settings are not saved to the backend; contact info is stored in localStorage).
 - The login cookie is httpOnly and set from a server action; the role cookie only drives the UI (the real authorization is enforced by the Laravel API).
 
