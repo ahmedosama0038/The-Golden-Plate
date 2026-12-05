@@ -1,8 +1,8 @@
 'use client'
-
+import { logout } from '@/lib/auth'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-
+import { useEffect, useState } from 'react'
 const NAV = [
   {
     section: 'Main',
@@ -13,6 +13,8 @@ const NAV = [
       { href: '/admin/reservations', label: 'Reservations', icon: 'fa-solid fa-calendar-days' },
       { href: '/admin/reviews',      label: 'Reviews',      icon: 'fa-solid fa-star'          },
       { href: '/admin/customers',    label: 'Customers',    icon: 'fa-solid fa-users'         },
+      { href: '/admin/kitchen', label: 'Kitchen', icon: 'fa-solid fa-fire-burner' },
+      { href: '/admin/cashier', label: 'Cashier', icon: 'fa-solid fa-cash-register' },
     ],
   },
   {
@@ -35,7 +37,10 @@ const NAV = [
     ],
   },
 ]
-
+const ROLE_LINKS: Record<string, string[]> = {
+  kitchen: ['/admin/kitchen'],
+ cashier: ['/admin/cashier'],
+}
 interface SidebarProps {
   isOpen?: boolean
   onClose?: () => void
@@ -44,11 +49,22 @@ interface SidebarProps {
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname()
   const router   = useRouter()
+const [roles, setRoles] = useState<string[]>([])
+useEffect(() => {
+  const m = document.cookie.match(/(?:^|; )roles=([^;]*)/)
+  if (m) setRoles(decodeURIComponent(m[1]).split(',').filter(Boolean))
+}, [])
 
-  const handleLogout = () => {
-    document.cookie = 'token=; path=/; max-age=0'
-    router.push('/admin')
-  }
+// أي role تاني (أدمن) بيشوف كل حاجة
+const allowed = roles.includes('kitchen')
+  ? ROLE_LINKS.kitchen
+  : roles.includes('cashier')
+  ? ROLE_LINKS.cashier
+  : null
+ const handleLogout = async () => {
+  await logout()
+  router.push('/admin')
+}
 
   return (
     <>
@@ -65,22 +81,26 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
         </div>
 
         <nav className="adm-nav">
-          {NAV.map(({ section, links }) => (
-            <div key={section}>
-              <div className="adm-nav-section">{section}</div>
-              {links.map(({ href, label, icon }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className={`adm-nav-link${pathname === href ? ' active' : ''}`}
-                  onClick={onClose}
-                >
-                  <i className={icon} />
-                  {label}
-                </Link>
-              ))}
-            </div>
-          ))}
+         {NAV.map(({ section, links }) => {
+  const visible = links.filter((l) => !allowed || allowed.includes(l.href))
+  if (visible.length === 0) return null
+  return (
+    <div key={section}>
+      <div className="adm-nav-section">{section}</div>
+      {visible.map(({ href, label, icon }) => (
+        <Link
+          key={href}
+          href={href}
+          className={`adm-nav-link${pathname === href ? ' active' : ''}`}
+          onClick={onClose}
+        >
+          <i className={icon} />
+          {label}
+        </Link>
+      ))}
+    </div>
+  )
+})}
         </nav>
 
         <div className="adm-sidebar-footer">

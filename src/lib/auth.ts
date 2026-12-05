@@ -45,25 +45,36 @@ export async function login(email: string, password: string) {
 
     const token = body.data?.token
 
-    if (!res.ok || !token) {
+        if (!res.ok || !token) {
       return { success: false, message: body.message ?? 'Login failed' }
     }
 
-    ;(await cookies()).set('token', token, {
+    const store = await cookies()
+
+    store.set('token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       maxAge: 60 * 60 * 24,
       path: '/',
     })
 
-    return { success: true }
+    // للواجهة بس (عشان الـ Sidebar يعرف يخفي صفحات)، مش للحماية
+    store.set('roles', (body.data?.user?.roles ?? []).join(','), {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 60 * 60 * 24,
+      path: '/',
+    })
+
+    return { success: true, roles: body.data?.user?.roles ?? [] }
   } catch {
     return { success: false, message: 'Cannot reach the server' }
   }
 }
-
 export async function logout() {
-  (await cookies()).delete('token')
+  const store = await cookies()
+  store.delete('token')
+  store.delete('roles')
 }
 
 export async function getToken() {
