@@ -62,4 +62,4 @@ export default function CategoryNav({ categories, active, onSelect, isLoading }:
       })}
     </aside>
   )
-}
+} 

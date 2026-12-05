@@ -13,7 +13,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isLoginPage = pathname === '/admin'
 
   // التنبيه شغال في أي صفحة أدمن ما عدا اللوجين
-  const { soundOn, toggleSound } = useNewOrderAlert(!isLoginPage)
+ const source = pathname.startsWith('/admin/kitchen') ? 'kitchen' : 'orders'
+const isCashier = pathname.startsWith('/admin/cashier')
+// const source = pathname.startsWith('/admin/kitchen') ? 'kitchen' : 'orders'
+const { soundOn, toggleSound } = useNewOrderAlert(!isLoginPage && !isCashier, source)
 
   return (
     <div className="adm-wrap">
@@ -37,7 +40,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
 
         {/* زرار تفعيل صوت الطلبات الجديدة */}
-        {!isLoginPage && (
+      {!isLoginPage && !isCashier && (
           <button
             type="button"
             onClick={toggleSound}

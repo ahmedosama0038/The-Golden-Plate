@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { orderApi } from '@/lib/api'
+import { orderApi, kitchenApi } from '@/lib/api'
 import { toast } from '@/lib/toast'
 import type { ApiOrder } from '@/types'
 
 const STORAGE_KEY = 'admin_sound_alert'
+
+export type AlertSource = 'orders' | 'kitchen'
 
 // جرس بسيط بالكود (Web Audio) من غير ملف صوت
 function playBell() {
@@ -34,7 +36,8 @@ function playBell() {
   } catch {}
 }
 
-export function useNewOrderAlert(enabledPage: boolean) {
+// source: 'orders' للأدمن، 'kitchen' للمطبخ (المطبخ ممنوع من GET /orders)
+export function useNewOrderAlert(enabledPage: boolean, source: AlertSource = 'orders') {
   const [soundOn, setSoundOn] = useState(false)
   const lastMaxId = useRef<number | null>(null)
 
@@ -44,10 +47,15 @@ export function useNewOrderAlert(enabledPage: boolean) {
     } catch {}
   }, [])
 
-  // نفس queryKey بتاع صفحات Orders وReservations عشان الطلب يتشارك
+  // لو المصدر اتغير نبدأ العد من الأول عشان ما يطلعش تنبيه كاذب
+  useEffect(() => {
+    lastMaxId.current = null
+  }, [source])
+
+  // نفس queryKey بتاع الصفحات، فالطلب بيتشارك
   const { data } = useQuery<ApiOrder[]>({
-    queryKey: ['admin-orders'],
-    queryFn: orderApi.getAll,
+    queryKey: source === 'kitchen' ? ['kitchen-orders'] : ['admin-orders'],
+    queryFn: source === 'kitchen' ? kitchenApi.getAll : orderApi.getAll,
     refetchInterval: 15_000,
     enabled: enabledPage,
   })
