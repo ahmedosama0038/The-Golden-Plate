@@ -72,6 +72,8 @@ Open http://localhost:3000.
 - `/admin/settings` and `/admin/contact-info` are UI-only (settings are not saved to the backend; contact info is stored in localStorage).
 - The login cookie is httpOnly and set from a server action; the role cookie only drives the UI (the real authorization is enforced by the Laravel API).
 
+The cashier opens/closes shifts, creates dine-in orders through the POS endpoint, and closes them with a payment method. Sent orders are still kept in the browser (localStorage), since the cashier has no endpoint to list orders.
+
 ## Notes
 
 - The frontend was built against a Laravel API developed by a teammate. The API contract (products, sizes, extras, orders) is documented through its Postman collection.
