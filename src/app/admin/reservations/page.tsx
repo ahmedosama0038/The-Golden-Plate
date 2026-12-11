@@ -9,7 +9,8 @@ import { orderApi } from '@/lib/api'
 import { toast } from '@/lib/toast'
 import { openCustomerWhatsApp } from '@/lib/adminWhatsApp'
 import type { ApiOrder, ApiOrderStatus } from '@/types'
-
+import PaymentModal from '@/components/admin/PaymentModal'
+import { posApi, paymentMethodApi, ALL_PAYMENT_METHODS, type PaymentMethod } from '@/lib/posApi'
 const CURRENCY = 'ج.م'
 
 const STATUS_COLORS: Record<ApiOrderStatus, string> = {
@@ -47,9 +48,30 @@ export default function ReservationsPage() {
   toast.error(getErrorMessage(err, 'تعذر تحديث الحالة'))
 },
   })
+  const [payFor, setPayFor] = useState<ApiOrder | null>(null)
 
+  const { data: payMethods = ALL_PAYMENT_METHODS } = useQuery<PaymentMethod[]>({
+    queryKey: ['payment-methods'],
+    queryFn: paymentMethodApi.getEnabled,
+  })
+
+  const completeMutation = useMutation({
+    mutationFn: ({ id, method }: { id: number; method: PaymentMethod }) => posApi.complete(id, method),
+    onSuccess: (_res, { id }) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] })
+      toast.success(`تم قفل الحجز #${id}`)
+      setPayFor(null)
+    },
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err, 'تعذر قفل الحجز'))
+    },
+  })
   const handleStatusChange = (order: ApiOrder, status: ApiOrderStatus) => {
     if (status === order.status) return
+        if (status === 'completed') {
+      setPayFor(order)
+      return
+    }
 
     if (status === 'cancelled') {
       toast.confirm(
@@ -241,6 +263,17 @@ export default function ReservationsPage() {
           </div>
         )}
       </div>
+            {payFor && (
+        <PaymentModal
+          key={payFor.id}
+          orderId={payFor.id}
+          total={payFor.total_price}
+          methods={payMethods}
+          pending={completeMutation.isPending}
+          onClose={() => setPayFor(null)}
+          onConfirm={(m) => completeMutation.mutate({ id: payFor.id, method: m })}
+        />
+      )}
     </>
   )
 }

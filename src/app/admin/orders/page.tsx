@@ -1,5 +1,5 @@
 // ============================================================
-//  admin/orders/page.tsx — طلبات الدليفري (من باك )
+//  admin/orders/page.tsx — طلبات الدليفري والصالة (من باك )
 // ============================================================
 "use client";
 import { getErrorMessage } from "@/lib/errors";
@@ -7,6 +7,12 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import TopBar from "@/components/admin/TopBar";
 import { orderApi } from "@/lib/api";
+import {
+  posApi,
+  paymentMethodApi,
+  ALL_PAYMENT_METHODS,
+  type PaymentMethod,
+} from "@/lib/posApi";
 import { toast } from "@/lib/toast";
 import { openCustomerWhatsApp } from "@/lib/adminWhatsApp";
 import type { ApiOrder, ApiOrderStatus } from "@/types";
@@ -31,9 +37,21 @@ const STATUSES: ApiOrderStatus[] = [
 ];
 const ALL_FILTERS: ("all" | ApiOrderStatus)[] = ["all", ...STATUSES];
 
+const formatTime = (s: string) =>
+  new Date(s.replace(" ", "T") + "Z").toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
 export default function OrdersPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<"all" | ApiOrderStatus>("all");
+
+  // قفل الطلب (completed) محتاج طريقة دفع
+  const [payFor, setPayFor] = useState<ApiOrder | null>(null);
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
 
   const {
     data: orders = [],
@@ -44,6 +62,11 @@ export default function OrdersPage() {
     queryKey: ["admin-orders"],
     queryFn: orderApi.getAll,
     refetchInterval: 30_000,
+  });
+
+  const { data: payMethods = ALL_PAYMENT_METHODS } = useQuery<PaymentMethod[]>({
+    queryKey: ["payment-methods"],
+    queryFn: paymentMethodApi.getEnabled,
   });
 
   const statusMutation = useMutation({
@@ -58,8 +81,28 @@ export default function OrdersPage() {
     },
   });
 
+  const completeMutation = useMutation({
+    mutationFn: ({ id, method }: { id: number; method: PaymentMethod }) =>
+      posApi.complete(id, method),
+    onSuccess: (_res, { id }) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["kitchen-orders"] });
+      toast.success(`تم قفل الطلب #${id}`);
+      setPayFor(null);
+    },
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err, "تعذر قفل الطلب"));
+    },
+  });
+
   const handleStatusChange = (order: ApiOrder, status: ApiOrderStatus) => {
     if (status === order.status) return;
+
+    if (status === "completed") {
+      setPayMethod(payMethods[0] ?? "cash");
+      setPayFor(order);
+      return;
+    }
 
     if (status === "cancelled") {
       toast.confirm("Cancel Order", `إلغاء الطلب #${order.id}؟`, () =>
@@ -70,11 +113,12 @@ export default function OrdersPage() {
     statusMutation.mutate({ id: order.id, status });
   };
 
-  const deliveryOrders = orders
-    .filter((o) => o.order_type === "delivery")
+  // دليفري وصالة (الحجوزات ليها صفحتها)
+  const visibleOrders = orders
+    .filter((o) => o.order_type !== "reservation")
     .sort((a, b) => b.id - a.id);
 
-  const filtered = deliveryOrders.filter(
+  const filtered = visibleOrders.filter(
     (o) => filter === "all" || o.status === filter,
   );
 
@@ -94,8 +138,8 @@ export default function OrdersPage() {
           {ALL_FILTERS.map((s) => {
             const count =
               s === "all"
-                ? deliveryOrders.length
-                : deliveryOrders.filter((o) => o.status === s).length;
+                ? visibleOrders.length
+                : visibleOrders.filter((o) => o.status === s).length;
             return (
               <button
                 key={s}
@@ -124,7 +168,7 @@ export default function OrdersPage() {
         {isError && (
           <div className="adm-empty">
             <i className="fa-solid fa-triangle-exclamation" />
-            <p>{(error as Error).message}</p>
+            <p>{getErrorMessage(error, "Could not load orders")}</p>
           </div>
         )}
 
@@ -132,7 +176,7 @@ export default function OrdersPage() {
           <div className="adm-table-wrap">
             <div className="adm-table-header">
               <div className="adm-table-title">
-                Delivery Orders{" "}
+                Orders{" "}
                 <span
                   style={{
                     color: "var(--adm-muted)",
@@ -163,9 +207,19 @@ export default function OrdersPage() {
                   <tr key={order.id}>
                     <td style={{ color: "var(--adm-gold)", fontWeight: 600 }}>
                       #{order.id}
+                      <div
+                        style={{
+                          fontSize: "0.68rem",
+                          color: "var(--adm-muted)",
+                          fontWeight: 400,
+                        }}
+                      >
+                        {order.order_type === "dine_in" ? "dine-in" : "delivery"}
+                      </div>
                     </td>
                     <td style={{ fontWeight: 600 }}>
-                      {order.customer?.name ?? "—"}
+                      {order.customer?.name ??
+                        (order.table_number ? `Table ${order.table_number}` : "—")}
                     </td>
                     <td style={{ color: "var(--adm-muted)" }}>
                       {order.customer?.phone ?? "—"}
@@ -225,7 +279,9 @@ export default function OrdersPage() {
                       </span>
                       <select
                         value={order.status}
-                        disabled={statusMutation.isPending}
+                        disabled={
+                          statusMutation.isPending || completeMutation.isPending
+                        }
                         onChange={(e) =>
                           handleStatusChange(
                             order,
@@ -249,32 +305,31 @@ export default function OrdersPage() {
                           </option>
                         ))}
                       </select>
-                     {order.customer && (
-  <button
-    type="button"
-    onClick={() => openCustomerWhatsApp(order)}
-     style={{
-                          display: "block",
-                          marginTop: "0.4rem",
-                          background: "#25D366",
-                          color: "#000",
-                          border: "none",
-                          borderRadius: "6px",
-                          padding: "0.3rem 0.6rem",
-                          fontSize: "0.72rem",
-                          fontWeight: 600,
-                          cursor: "pointer",
-                        }}
-  >
-    <i className="fa-brands fa-whatsapp" /> WhatsApp
-  </button>
-)}
-
+                      {order.customer && (
+                        <button
+                          type="button"
+                          onClick={() => openCustomerWhatsApp(order)}
+                          style={{
+                            display: "block",
+                            marginTop: "0.4rem",
+                            background: "#25D366",
+                            color: "#000",
+                            border: "none",
+                            borderRadius: "6px",
+                            padding: "0.3rem 0.6rem",
+                            fontSize: "0.72rem",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <i className="fa-brands fa-whatsapp" /> WhatsApp
+                        </button>
+                      )}
                     </td>
                     <td
                       style={{ color: "var(--adm-muted)", fontSize: "0.75rem" }}
                     >
-                      {order.created_at.slice(0, 16)}
+                      {formatTime(order.created_at)}
                     </td>
                   </tr>
                 ))}
@@ -290,6 +345,93 @@ export default function OrdersPage() {
           </div>
         )}
       </div>
+
+      {/* اختيار طريقة الدفع عند القفل */}
+      {payFor && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.7)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+          }}
+          onClick={(e) => e.target === e.currentTarget && setPayFor(null)}
+        >
+          <div
+            style={{
+              background: "var(--adm-card)",
+              border: "1px solid var(--adm-border)",
+              borderRadius: "12px",
+              padding: "1.5rem",
+              width: "100%",
+              maxWidth: "340px",
+            }}
+          >
+            <h3 style={{ marginBottom: "0.4rem", color: "var(--adm-gold)" }}>
+              Close order #{payFor.id}
+            </h3>
+            <p style={{ fontSize: "0.85rem", marginBottom: "1rem" }}>
+              Total:{" "}
+              <strong>
+                {payFor.total_price} {CURRENCY}
+              </strong>
+            </p>
+
+            <div
+              style={{ display: "grid", gap: "0.5rem", marginBottom: "1.2rem" }}
+            >
+              {payMethods.map((m) => (
+                <label
+                  key={m}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                    cursor: "pointer",
+                    padding: "0.6rem",
+                    borderRadius: "8px",
+                    border: `1px solid ${payMethod === m ? "var(--adm-gold)" : "var(--adm-border)"}`,
+                    textTransform: "capitalize",
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="admin-payment-method"
+                    checked={payMethod === m}
+                    onChange={() => setPayMethod(m)}
+                    style={{ width: "auto" }}
+                  />
+                  {m}
+                </label>
+              ))}
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                gap: "0.5rem",
+                justifyContent: "flex-end",
+              }}
+            >
+              <button className="adm-btn ghost" onClick={() => setPayFor(null)}>
+                Cancel
+              </button>
+              <button
+                className="adm-btn primary"
+                disabled={completeMutation.isPending}
+                onClick={() =>
+                  completeMutation.mutate({ id: payFor.id, method: payMethod })
+                }
+              >
+                {completeMutation.isPending ? "Closing..." : "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
