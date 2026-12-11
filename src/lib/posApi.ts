@@ -1,5 +1,5 @@
 import { api, type CreateDineInPayload } from '@/lib/api'
-
+import type { ApiOrder } from '@/types'
 export type PaymentMethod = 'cash' | 'card' | 'wallet' | 'instapay'
 
 export const ALL_PAYMENT_METHODS: PaymentMethod[] = ['cash', 'card', 'wallet', 'instapay']
@@ -60,6 +60,15 @@ export const shiftApi = {
     const response = await api.get(`/shifts/${id}/summary`)
     return response.data.data as ShiftSummary
   },
+    addExpense: (data: { title: string; amount: number; from_drawer: boolean; notes?: string }) =>
+    api.post('/shifts/expenses', data),
+
+  // أوردرات مفتوحة ومرحّلة من شيفتات قديمة (كل الأنواع)
+  carryOver: async (): Promise<ApiOrder[]> => {
+    const response = await api.get('/shifts/carry-over-orders')
+    const list: unknown = response.data?.data
+    return Array.isArray(list) ? (list as ApiOrder[]) : []
+  },
 }
 
 export const paymentMethodApi = {
@@ -75,4 +84,43 @@ export const paymentMethodApi = {
       return ALL_PAYMENT_METHODS
     }
   },
+}
+
+export const dineInApi = {
+  getAll: async (status?: string): Promise<ApiOrder[]> => {
+    const response = await api.get('/dashboard/dine-in', {
+      params: status ? { status } : undefined,
+    })
+    const list: unknown = response.data?.data
+    return Array.isArray(list) ? (list as ApiOrder[]) : []
+  },
+}
+export interface PaymentSettings {
+  available: PaymentMethod[]
+  enabled: PaymentMethod[]
+}
+
+const toMethods = (v: unknown): PaymentMethod[] =>
+  Array.isArray(v) ? ALL_PAYMENT_METHODS.filter((m) => v.includes(m)) : []
+
+export const paymentSettingsApi = {
+  get: async (): Promise<PaymentSettings> => {
+    const response = await api.get('/settings/payment-methods')
+    const d = response.data?.data
+    return {
+      available: toMethods(d?.available_methods),
+      enabled: toMethods(d?.enabled_methods),
+    }
+  },
+  update: (enabled: PaymentMethod[]) =>
+    api.put('/settings/payment-methods', { enabled_payment_methods: enabled }),
+}
+
+export const userApi = {
+  addCashier: (data: {
+    name: string
+    email: string
+    password: string
+    password_confirmation: string
+  }) => api.post('/users/cashiers', data),
 }

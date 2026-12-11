@@ -1,12 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import TopBar from '@/components/admin/TopBar'
+import PaymentModal from '@/components/admin/PaymentModal'
 import { productApi } from '@/lib/api'
 import {
   posApi,
   shiftApi,
+  dineInApi,
   paymentMethodApi,
   ALL_PAYMENT_METHODS,
   type PaymentMethod,
@@ -16,7 +18,7 @@ import {
 import { pickLocalized } from '@/lib/localized'
 import { toast } from '@/lib/toast'
 import { getErrorMessage } from '@/lib/errors'
-import type { ApiProduct } from '@/types'
+import type { ApiProduct, ApiOrder } from '@/types'
 
 interface LineExtra {
   id: number
@@ -37,22 +39,16 @@ interface Line {
   quantity: number
 }
 
-// سجل الطلبات اللي الكاشير بعتها من الجهاز ده
-interface SentOrder {
-  id: number
-  table: string
-  total: number
-  items: string[]
-  time: string
-  served?: boolean
-  paymentMethod?: PaymentMethod
+const CURRENCY = 'ج.م'
+const ACTIVE = ['pending', 'preparing', 'ready'] as const
+
+const STATUS_COLORS: Record<string, string> = {
+  pending: 'yellow',
+  preparing: 'blue',
+  ready: 'green',
 }
 
-const CURRENCY = 'ج.م'
-const SENT_KEY = 'cashier_sent_orders'
-const MAX_SENT = 20
-
-type Tab = 'new' | 'sent'
+type Tab = 'new' | 'orders' | 'carry'
 
 const lineUnit = (l: Line) => l.price + l.extras.reduce((s, e) => s + e.price, 0)
 
@@ -65,6 +61,61 @@ const inputStyle = {
   outline: 'none',
 } as const
 
+const orderWhere = (o: ApiOrder) => {
+  if (o.order_type === 'dine_in') return `Table ${o.table_number ?? '—'}`
+  if (o.order_type === 'reservation') {
+    return `Reservation · ${o.number_of_guests ?? '?'} guests · ${o.date_only ?? ''} ${o.time_only?.slice(0, 5) ?? ''}`
+  }
+  return `Delivery${o.customer?.name ? ` · ${o.customer.name}` : ''}`
+}
+
+function OrderCard({ o, onServe }: { o: ApiOrder; onServe: (o: ApiOrder) => void }) {
+  const placed = new Date(o.created_at.replace(' ', 'T') + 'Z').toLocaleString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+  return (
+    <div style={{ background: 'var(--adm-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '1rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+        <strong style={{ color: 'var(--adm-gold)' }}>#{o.id}</strong>
+        <span className={`adm-badge ${STATUS_COLORS[o.status] ?? ''}`}>{o.status}</span>
+      </div>
+      <div style={{ fontWeight: 600, marginBottom: '0.2rem' }}>{orderWhere(o)}</div>
+      <div style={{ fontSize: '0.72rem', color: 'var(--adm-muted)', marginBottom: '0.6rem' }}>{placed}</div>
+
+      <div style={{ fontSize: '0.85rem', marginBottom: '0.6rem' }}>
+        {o.items.map((i) => (
+          <div key={i.id}>
+            {i.quantity}× {i.product_name}
+            {i.size_name ? ` (${i.size_name})` : ''}
+            {i.extras && i.extras.length > 0 && (
+              <div style={{ fontSize: '0.72rem', color: 'var(--adm-muted)', paddingInlineStart: '0.8rem' }}>
+                + {i.extras.map((e) => e.name + (e.size_name ? ` (${e.size_name})` : '')).join(', ')}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {o.notes && (
+        <div style={{ fontSize: '0.78rem', color: 'var(--adm-gold)', marginBottom: '0.6rem' }}>📝 {o.notes}</div>
+      )}
+      <div style={{ fontWeight: 700 }}>{o.total_price} {CURRENCY}</div>
+
+      <button
+        className="adm-btn primary"
+        style={{ width: '100%', justifyContent: 'center', marginTop: '0.7rem' }}
+        onClick={() => onServe(o)}
+      >
+        <i className="fa-solid fa-check-double" /> Served
+      </button>
+    </div>
+  )
+}
+
 export default function CashierPage() {
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<Tab>('new')
@@ -76,7 +127,6 @@ export default function CashierPage() {
   const [sizePick, setSizePick] = useState<Record<number, number>>({})
   const [extrasSel, setExtrasSel] = useState<Record<number, number[]>>({})
   const [extraSizePick, setExtraSizePick] = useState<Record<number, number>>({})
-  const [sent, setSent] = useState<SentOrder[]>([])
 
   // الشيفت
   const [openingCash, setOpeningCash] = useState('')
@@ -84,23 +134,15 @@ export default function CashierPage() {
   const [closingCash, setClosingCash] = useState('')
   const [closedSummary, setClosedSummary] = useState<ShiftSummary | null>(null)
 
-  // قفل طلب (اختيار طريقة الدفع)
-  const [payFor, setPayFor] = useState<SentOrder | null>(null)
-  const [payMethod, setPayMethod] = useState<PaymentMethod>('cash')
+  // المصروفات
+  const [showExpense, setShowExpense] = useState(false)
+  const [expTitle, setExpTitle] = useState('')
+  const [expAmount, setExpAmount] = useState('')
+  const [expFromDrawer, setExpFromDrawer] = useState(true)
+  const [expNotes, setExpNotes] = useState('')
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SENT_KEY)
-      if (raw) setSent(JSON.parse(raw) as SentOrder[])
-    } catch {}
-  }, [])
-
-  const saveSent = (list: SentOrder[]) => {
-    setSent(list)
-    try {
-      localStorage.setItem(SENT_KEY, JSON.stringify(list))
-    } catch {}
-  }
+  // قفل طلب
+  const [payFor, setPayFor] = useState<ApiOrder | null>(null)
 
   const { data: products = [], isLoading } = useQuery<ApiProduct[]>({
     queryKey: ['products'],
@@ -112,13 +154,36 @@ export default function CashierPage() {
     queryFn: shiftApi.current,
   })
   const shift = shiftQuery.data ?? null
-  // بنمنع الإرسال بس لو اتأكدنا إن مفيش شيفت. لو الطلب فشل الباك هو اللي بيتحقق
   const noShift = shiftQuery.isSuccess && !shift
 
   const { data: payMethods = ALL_PAYMENT_METHODS } = useQuery<PaymentMethod[]>({
     queryKey: ['payment-methods'],
     queryFn: paymentMethodApi.getEnabled,
   })
+
+  const ordersQuery = useQuery<ApiOrder[]>({
+    queryKey: ['cashier-dine-in'],
+    queryFn: () => dineInApi.getAll(),
+    refetchInterval: 15_000,
+  })
+
+  const carryQuery = useQuery<ApiOrder[]>({
+    queryKey: ['cashier-carry-over'],
+    queryFn: shiftApi.carryOver,
+    refetchInterval: 30_000,
+  })
+  const carryOrders = useMemo(
+    () => [...(carryQuery.data ?? [])].sort((a, b) => a.id - b.id),
+    [carryQuery.data]
+  )
+
+  const activeOrders = useMemo(
+    () =>
+      (ordersQuery.data ?? [])
+        .filter((o) => (ACTIVE as readonly string[]).includes(o.status))
+        .sort((a, b) => a.id - b.id),
+    [ordersQuery.data]
+  )
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -196,6 +261,12 @@ export default function CashierPage() {
   // تقدير للعرض بس، السعر الحقيقي من الباك
   const estimate = lines.reduce((s, l) => s + lineUnit(l) * l.quantity, 0)
 
+  const refreshOrders = () => {
+    queryClient.invalidateQueries({ queryKey: ['cashier-dine-in'] })
+    queryClient.invalidateQueries({ queryKey: ['cashier-carry-over'] })
+    queryClient.invalidateQueries({ queryKey: ['kitchen-orders'] })
+  }
+
   const createMutation = useMutation({
     mutationFn: () =>
       posApi.createDineIn({
@@ -215,29 +286,11 @@ export default function CashierPage() {
     onSuccess: (res) => {
       const id = Number(res?.data?.id)
       const total = Number(res?.data?.total_price ?? 0)
-
-      if (Number.isFinite(id)) {
-        const entry: SentOrder = {
-          id,
-          table: table.trim(),
-          total,
-          items: lines.map(
-            (l) =>
-              `${l.quantity}× ${l.name}${l.sizeLabel ? ` (${l.sizeLabel})` : ''}` +
-              (l.extras.length > 0
-                ? ` + ${l.extras.map((e) => e.name + (e.sizeLabel ? ` (${e.sizeLabel})` : '')).join(', ')}`
-                : '')
-          ),
-          time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-        }
-        saveSent([entry, ...sent].slice(0, MAX_SENT))
-      }
-
       toast.success(`تم تسجيل الطلب${Number.isFinite(id) ? ` #${id}` : ''}${total ? ` — ${total} ${CURRENCY}` : ''}`)
       setLines([])
       setNotes('')
       setTable('')
-      queryClient.invalidateQueries({ queryKey: ['kitchen-orders'] })
+      refreshOrders()
     },
     onError: (err: unknown) => {
       toast.error(getErrorMessage(err, 'تعذر تسجيل الطلب'))
@@ -252,6 +305,7 @@ export default function CashierPage() {
       setOpeningCash('')
       setClosedSummary(null)
       queryClient.invalidateQueries({ queryKey: ['shift-current'] })
+      queryClient.invalidateQueries({ queryKey: ['cashier-carry-over'] })
     },
     onError: (err: unknown) => {
       toast.error(getErrorMessage(err, 'تعذر فتح الشيفت'))
@@ -274,19 +328,43 @@ export default function CashierPage() {
       setShowClose(false)
       setClosingCash('')
       queryClient.invalidateQueries({ queryKey: ['shift-current'] })
+      queryClient.invalidateQueries({ queryKey: ['cashier-carry-over'] })
     },
     onError: (err: unknown) => {
       toast.error(getErrorMessage(err, 'تعذر قفل الشيفت'))
     },
   })
 
+  // ── مصروف على الشيفت ──
+  const expenseMutation = useMutation({
+    mutationFn: () =>
+      shiftApi.addExpense({
+        title: expTitle.trim(),
+        amount: Number(expAmount),
+        from_drawer: expFromDrawer,
+        notes: expNotes.trim() || undefined,
+      }),
+    onSuccess: () => {
+      toast.success('تم تسجيل المصروف')
+      setExpTitle('')
+      setExpAmount('')
+      setExpNotes('')
+      setExpFromDrawer(true)
+      setShowExpense(false)
+    },
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err, 'تعذر تسجيل المصروف'))
+    },
+  })
+
+  const expenseValid = expTitle.trim() !== '' && Number(expAmount) > 0
+
   // ── قفل طلب (Served) ──
   const completeMutation = useMutation({
     mutationFn: ({ id, method }: { id: number; method: PaymentMethod }) =>
       posApi.complete(id, method),
-    onSuccess: (_res, { id, method }) => {
-      saveSent(sent.map((o) => (o.id === id ? { ...o, served: true, paymentMethod: method } : o)))
-      queryClient.invalidateQueries({ queryKey: ['kitchen-orders'] })
+    onSuccess: (_res, { id }) => {
+      refreshOrders()
       toast.success(`تم قفل الطلب #${id}`)
       setPayFor(null)
     },
@@ -294,11 +372,6 @@ export default function CashierPage() {
       toast.error(getErrorMessage(err, 'تعذر قفل الطلب'))
     },
   })
-
-  const openPay = (o: SentOrder) => {
-    setPayMethod(payMethods[0] ?? 'cash')
-    setPayFor(o)
-  }
 
   const canSubmit =
     table.trim() !== '' && lines.length > 0 && !createMutation.isPending && !noShift
@@ -381,10 +454,70 @@ export default function CashierPage() {
                     · opening {Number(shift.opening_cash)} {CURRENCY}
                   </span>
                 </div>
-                <button className="adm-btn ghost" onClick={() => setShowClose((v) => !v)}>
-                  Close shift
-                </button>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    className="adm-btn ghost"
+                    onClick={() => {
+                      setShowExpense((v) => !v)
+                      setShowClose(false)
+                    }}
+                  >
+                    Add expense
+                  </button>
+                  <button
+                    className="adm-btn ghost"
+                    onClick={() => {
+                      setShowClose((v) => !v)
+                      setShowExpense(false)
+                    }}
+                  >
+                    Close shift
+                  </button>
+                </div>
               </div>
+
+              {showExpense && (
+                <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.8rem', maxWidth: '420px' }}>
+                  <input
+                    type="text"
+                    placeholder="What was it for? (e.g. packaging)"
+                    value={expTitle}
+                    onChange={(e) => setExpTitle(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Amount"
+                    value={expAmount}
+                    onChange={(e) => setExpAmount(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Notes (optional)"
+                    value={expNotes}
+                    onChange={(e) => setExpNotes(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={expFromDrawer}
+                      onChange={(e) => setExpFromDrawer(e.target.checked)}
+                      style={{ width: 'auto' }}
+                    />
+                    Paid from the cash drawer
+                  </label>
+                  <button
+                    className="adm-btn primary"
+                    disabled={!expenseValid || expenseMutation.isPending}
+                    onClick={() => expenseMutation.mutate()}
+                  >
+                    {expenseMutation.isPending ? 'Saving...' : 'Save expense'}
+                  </button>
+                </div>
+              )}
 
               {showClose && (
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.8rem' }}>
@@ -424,6 +557,8 @@ export default function CashierPage() {
                   {m}: {money(v)}
                 </div>
               ))}
+              <div>Drawer expenses: {money(closedSummary.drawer_cash_expenses)}</div>
+              <div>Other expenses: {money(closedSummary.non_drawer_expenses)}</div>
               <div>Expected cash: {money(closedSummary.expected_cash)}</div>
               <div>Closing cash: {money(closedSummary.closing_cash)}</div>
               <div style={{ fontWeight: 600 }}>Difference: {money(closedSummary.cash_difference)}</div>
@@ -438,9 +573,10 @@ export default function CashierPage() {
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.2rem' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.2rem', flexWrap: 'wrap' }}>
           {tabBtn('new', 'New order')}
-          {tabBtn('sent', `Sent orders (${sent.length})`)}
+          {tabBtn('orders', `Orders (${activeOrders.length})`)}
+          {tabBtn('carry', `Carry-over (${carryOrders.length})`)}
         </div>
 
         {tab === 'new' && (
@@ -606,117 +742,81 @@ export default function CashierPage() {
           </div>
         )}
 
-        {tab === 'sent' && (
+        {tab === 'orders' && (
           <>
             <p style={{ fontSize: '0.78rem', color: 'var(--adm-muted)', marginBottom: '1rem' }}>
-              Orders sent from this device. The kitchen tracks preparation; close an order here once it is served and paid.
+              Active dine-in orders, refreshed every 15 seconds. Close an order once it is served and paid.
             </p>
 
-            {sent.length === 0 ? (
-              <div className="adm-empty">
-                <i className="fa-solid fa-utensils" />
-                <p>No orders sent yet.</p>
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
-                {sent.map((o) => (
-                  <div
-                    key={o.id}
-                    style={{ background: 'var(--adm-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '1rem' }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
-                      <strong style={{ color: 'var(--adm-gold)' }}>#{o.id}</strong>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--adm-muted)' }}>{o.time}</span>
-                    </div>
-                    <div style={{ fontWeight: 600, marginBottom: '0.4rem' }}>Table {o.table}</div>
-                    <div style={{ fontSize: '0.85rem', marginBottom: '0.6rem' }}>
-                      {o.items.map((it, i) => (
-                        <div key={i}>{it}</div>
-                      ))}
-                    </div>
-                    <div style={{ fontWeight: 700 }}>{o.total} {CURRENCY}</div>
+            {ordersQuery.isLoading && <p style={{ color: 'var(--adm-muted)' }}>Loading orders...</p>}
 
-                    {o.served ? (
-                      <div style={{ marginTop: '0.6rem', color: '#22c55e', fontSize: '0.8rem' }}>
-                        <i className="fa-solid fa-check-double" /> Served
-                        {o.paymentMethod ? ` · ${o.paymentMethod}` : ''}
-                      </div>
-                    ) : (
-                      <button
-                        className="adm-btn primary"
-                        style={{ width: '100%', justifyContent: 'center', marginTop: '0.7rem' }}
-                        onClick={() => openPay(o)}
-                      >
-                        <i className="fa-solid fa-check-double" /> Served
-                      </button>
-                    )}
-                  </div>
-                ))}
+            {ordersQuery.isError && (
+              <div className="adm-empty">
+                <i className="fa-solid fa-triangle-exclamation" />
+                <p>{getErrorMessage(ordersQuery.error, 'Could not load orders')}</p>
               </div>
             )}
 
-            {sent.length > 0 && (
-              <button className="adm-btn ghost" style={{ marginTop: '1rem' }} onClick={() => saveSent([])}>
-                Clear list
-              </button>
+            {ordersQuery.isSuccess && activeOrders.length === 0 && (
+              <div className="adm-empty">
+                <i className="fa-solid fa-utensils" />
+                <p>No active orders.</p>
+              </div>
+            )}
+
+            {activeOrders.length > 0 && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
+                {activeOrders.map((o) => (
+                  <OrderCard key={o.id} o={o} onServe={setPayFor} />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === 'carry' && (
+          <>
+            <p style={{ fontSize: '0.78rem', color: 'var(--adm-muted)', marginBottom: '1rem' }}>
+              Open orders carried over from earlier shifts (all types). Dine-in orders also appear in the Orders tab.
+            </p>
+
+            {carryQuery.isLoading && <p style={{ color: 'var(--adm-muted)' }}>Loading...</p>}
+
+            {carryQuery.isError && (
+              <div className="adm-empty">
+                <i className="fa-solid fa-triangle-exclamation" />
+                <p>{getErrorMessage(carryQuery.error, 'Could not load carried-over orders')}</p>
+              </div>
+            )}
+
+            {carryQuery.isSuccess && carryOrders.length === 0 && (
+              <div className="adm-empty">
+                <i className="fa-solid fa-check" />
+                <p>Nothing carried over.</p>
+              </div>
+            )}
+
+            {carryOrders.length > 0 && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
+                {carryOrders.map((o) => (
+                  <OrderCard key={o.id} o={o} onServe={setPayFor} />
+                ))}
+              </div>
             )}
           </>
         )}
       </div>
 
-      {/* اختيار طريقة الدفع */}
       {payFor && (
-        <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
-          onClick={(e) => e.target === e.currentTarget && setPayFor(null)}
-        >
-          <div style={{ background: 'var(--adm-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '340px' }}>
-            <h3 style={{ marginBottom: '0.4rem', color: 'var(--adm-gold)' }}>
-              Close order #{payFor.id}
-            </h3>
-            <p style={{ fontSize: '0.85rem', marginBottom: '1rem' }}>
-              Total: <strong>{payFor.total} {CURRENCY}</strong>
-            </p>
-
-            <div style={{ display: 'grid', gap: '0.5rem', marginBottom: '1.2rem' }}>
-              {payMethods.map((m) => (
-                <label
-                  key={m}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    cursor: 'pointer',
-                    padding: '0.6rem',
-                    borderRadius: '8px',
-                    border: `1px solid ${payMethod === m ? 'var(--adm-gold)' : 'var(--adm-border)'}`,
-                    textTransform: 'capitalize',
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name="payment-method"
-                    checked={payMethod === m}
-                    onChange={() => setPayMethod(m)}
-                    style={{ width: 'auto' }}
-                  />
-                  {m}
-                </label>
-              ))}
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-              <button className="adm-btn ghost" onClick={() => setPayFor(null)}>Cancel</button>
-              <button
-                className="adm-btn primary"
-                disabled={completeMutation.isPending}
-                onClick={() => completeMutation.mutate({ id: payFor.id, method: payMethod })}
-              >
-                {completeMutation.isPending ? 'Closing...' : 'Confirm'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <PaymentModal
+          key={payFor.id}
+          orderId={payFor.id}
+          total={payFor.total_price}
+          methods={payMethods}
+          pending={completeMutation.isPending}
+          onClose={() => setPayFor(null)}
+          onConfirm={(method) => completeMutation.mutate({ id: payFor.id, method })}
+        />
       )}
     </>
   )
