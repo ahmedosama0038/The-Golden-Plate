@@ -13,6 +13,7 @@ import Navbar from './Navbar'
 import Footer from './Footer'
 import CartSidebar from './CartSidebar'
 import WhatsAppButton from './WhatsAppButton'
+import OrderAssistant from '../assistant/OrderAssistant'
 
 export default function ConditionalLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -31,6 +32,7 @@ export default function ConditionalLayout({ children }: { children: React.ReactN
       <CartSidebar />
       <main style={{ paddingTop: 'var(--nav-height)' }}>
         {children}
+        <OrderAssistant />
       </main>
       <Footer />
       <WhatsAppButton />
