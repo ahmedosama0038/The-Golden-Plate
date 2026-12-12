@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import TopBar from "@/components/admin/TopBar";
 import { kitchenApi, type KitchenStatus } from "@/lib/api";
 import { toast } from "@/lib/toast";
-import { getErrorMessage } from "@/lib/errors";
+import { getErrorMessage, getErrorStatus } from "@/lib/errors";
 import type { ApiOrder } from "@/types";
 
 const ACTIVE = ["pending", "preparing", "ready"] as const;
@@ -70,12 +70,16 @@ export default function KitchenPage() {
           </div>
         )}
 
-        {isError && (
-          <div className="adm-empty">
-            <i className="fa-solid fa-triangle-exclamation" />
-            <p>{getErrorMessage(error, "Could not load kitchen orders")}</p>
-          </div>
-        )}
+       {isError && (
+  <div className="adm-empty">
+    <i className="fa-solid fa-lock" />
+    <p>
+      {getErrorStatus(error) === 403
+        ? 'Your account does not have access to the kitchen screen.'
+        : getErrorMessage(error, 'Could not load kitchen orders')}
+    </p>
+  </div>
+)}
 
         {!isLoading && !isError && active.length === 0 && (
           <div className="adm-empty">

@@ -124,3 +124,23 @@ export const userApi = {
     password_confirmation: string
   }) => api.post('/users/cashiers', data),
 }
+
+export interface DashboardOverview {
+  cards: {
+    total_revenue: number
+    completed_orders_count: number
+    total_orders_count: number
+    reviews_count: number
+    dishes_served: number
+    average_rating: number
+  }
+  sales_last_7_days: { day: string; date: string; total: number }[]
+  recent_orders: ApiOrder[]
+}
+
+export const overviewApi = {
+  get: async (): Promise<DashboardOverview> => {
+    const response = await api.get('/dashboard/overview')
+    return response.data.data as DashboardOverview
+  },
+}

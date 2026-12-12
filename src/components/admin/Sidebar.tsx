@@ -33,6 +33,7 @@ const NAV = [
         label: "Customers",
         icon: "fa-solid fa-users",
       },
+      { href: "/admin/shifts", label: "Shifts", icon: "fa-solid fa-clock" },
       {
         href: "/admin/kitchen",
         label: "Kitchen",

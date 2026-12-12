@@ -3,21 +3,13 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import TopBar from '@/components/admin/TopBar'
-import { orderApi, reviewApi } from '@/lib/api'
-import type { ApiOrder, ApiReview } from '@/types'
+import { overviewApi, type DashboardOverview } from '@/lib/posApi'
+import { getErrorMessage } from '@/lib/errors'
 
 const CURRENCY = 'ج.م'
-
-// الإيراد بيتحسب من الطلبات المكتملة بس
-const isPaid = (o: ApiOrder) => o.status === 'delivered' || o.status === 'completed'
-
-// ريم بتخزن الوقت UTC من غير Z، فبنحوّله لتوقيت جهازك
-const parseApiDate = (s: string) => new Date(s.replace(' ', 'T') + 'Z')
-
-const dayKey = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-
 const money = (n: number) => `${n.toLocaleString('en-US')} ${CURRENCY}`
+
+const typeLabel = (t: string) => (t === 'dine_in' ? 'dine-in' : t)
 
 export default function DashboardPage() {
   // التاريخ بيتحط بعد الـ mount عشان ما يحصلش Hydration mismatch
@@ -30,93 +22,52 @@ export default function DashboardPage() {
     )
   }, [])
 
-  // نفس queryKey بتاع Orders وReservations، فالطلب بيتشارك
-  const { data: orders = [], isLoading } = useQuery<ApiOrder[]>({
-    queryKey: ['admin-orders'],
-    queryFn: orderApi.getAll,
+  const { data, isLoading, isError, error } = useQuery<DashboardOverview>({
+    queryKey: ['dashboard-overview'],
+    queryFn: overviewApi.get,
     refetchInterval: 30_000,
   })
-const { data: reviewsRaw = [] } = useQuery<ApiReview[]>({
-  queryKey: ['dashboard-reviews'],
-  queryFn: reviewApi.getAll,
-})
-  const reviews = Array.isArray(reviewsRaw) ? reviewsRaw : []
 
-  // ── الأرقام ──
-  const totals = useMemo(() => {
-    const paid = orders.filter(isPaid)
-    return {
-      paidCount: paid.length,
-      revenue: paid.reduce((s, o) => s + Number(o.total_price), 0),
-      dishes: paid.reduce(
-        (s, o) => s + o.items.reduce((a, i) => a + i.quantity, 0),
-        0
-      ),
-      pending: orders.filter((o) => o.status === 'pending').length,
-    }
-  }, [orders])
+  const cards = data?.cards
+  const recent = data?.recent_orders ?? []
 
-  const avgRating =
-    reviews.length > 0
-      ? (reviews.reduce((sum, r) => sum + (r.rating || 0), 0) / reviews.length).toFixed(1)
-      : '0.0'
-
-  // ── مبيعات آخر 7 أيام ──
+  // ارتفاع الأعمدة نسبة لأعلى يوم
   const weekly = useMemo(() => {
-    const days = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date()
-      d.setHours(0, 0, 0, 0)
-      d.setDate(d.getDate() - (6 - i))
-      return {
-        key: dayKey(d),
-        label: d.toLocaleDateString('en-US', { weekday: 'short' }),
-        amount: 0,
-      }
-    })
-
-    orders.filter(isPaid).forEach((o) => {
-      const day = days.find((d) => d.key === dayKey(parseApiDate(o.created_at)))
-      if (day) day.amount += Number(o.total_price)
-    })
-
-    const max = Math.max(...days.map((d) => d.amount), 1)
+    const days = data?.sales_last_7_days ?? []
+    const max = Math.max(...days.map((d) => Number(d.total)), 1)
     return days.map((d) => ({
-      ...d,
-      height: d.amount > 0 ? `${Math.max((d.amount / max) * 100, 4)}%` : '2%',
+      key: d.date,
+      label: d.day,
+      amount: Number(d.total),
+      height: Number(d.total) > 0 ? `${Math.max((Number(d.total) / max) * 100, 4)}%` : '2%',
     }))
-  }, [orders])
-
-  // ── آخر 5 طلبات (دليفري وحجز) ──
-  const recent = useMemo(
-    () => [...orders].sort((a, b) => b.id - a.id).slice(0, 5),
-    [orders]
-  )
+  }, [data])
 
   const dash = (v: string) => (isLoading ? '…' : v)
 
   const STATS = [
     {
       label: 'Total Revenue',
-      value: dash(money(totals.revenue)),
-      change: `${totals.paidCount} completed orders`,
+      value: dash(money(cards?.total_revenue ?? 0)),
+      change: `${cards?.completed_orders_count ?? 0} completed orders`,
       icon: 'fa-solid fa-sack-dollar',
     },
     {
       label: 'Total Orders',
-      value: dash(String(orders.length)),
-   change: `${reviews.length} ${reviews.length === 1 ? 'review' : 'reviews'}`,
+      value: dash(String(cards?.total_orders_count ?? 0)),
+      change: `${cards?.completed_orders_count ?? 0} completed`,
       icon: 'fa-solid fa-cart-shopping',
     },
     {
       label: 'Dishes Served',
-      value: dash(totals.dishes.toLocaleString('en-US')),
-      change: `from ${totals.paidCount} orders`,
+      value: dash((cards?.dishes_served ?? 0).toLocaleString('en-US')),
+      change: `from ${cards?.completed_orders_count ?? 0} orders`,
       icon: 'fa-solid fa-utensils',
     },
     {
       label: 'Customer Rating',
-      value: avgRating,
-      change: `${reviews.length} reviews`,
+      value: dash(Number(cards?.average_rating ?? 0).toFixed(1)),
+      change: `${cards?.reviews_count ?? 0} ${cards?.reviews_count === 1 ? 'review' : 'reviews'}`,
       icon: 'fa-solid fa-star',
     },
   ]
@@ -126,6 +77,13 @@ const { data: reviewsRaw = [] } = useQuery<ApiReview[]>({
       <TopBar title="Dashboard Overview" subtitle={today} />
 
       <div className="adm-content">
+
+        {isError && (
+          <div className="adm-empty">
+            <i className="fa-solid fa-triangle-exclamation" />
+            <p>{getErrorMessage(error, 'Could not load the dashboard')}</p>
+          </div>
+        )}
 
         {/* 📊 1. الكاردات الإحصائية */}
         <div className="adm-stats-grid-v2">
@@ -150,7 +108,7 @@ const { data: reviewsRaw = [] } = useQuery<ApiReview[]>({
           <div className="chart-header-row">
             <h2>Sales — Last 7 Days</h2>
             <span style={{ color: 'var(--adm-muted)', fontSize: '0.8rem' }}>
-              Delivered & completed only
+              Completed orders only
             </span>
           </div>
 
@@ -190,25 +148,24 @@ const { data: reviewsRaw = [] } = useQuery<ApiReview[]>({
                 {recent.map((order) => (
                   <tr key={order.id} className="adm-table-row-v2">
                     <td className="order-id-cell">#{order.id}</td>
-                    <td style={{ textTransform: 'capitalize' }}>{order.order_type}</td>
-                  <td className="customer-cell">{order.customer?.name ?? '—'}</td>
+                    <td style={{ textTransform: 'capitalize' }}>{typeLabel(order.order_type)}</td>
+                    <td className="customer-cell">
+                      {order.customer?.name ??
+                        (order.table_number ? `Table ${order.table_number}` : '—')}
+                    </td>
                     <td className="items-cell">
                       {order.items.length > 0
-                        ? order.items
-                            .map((i) => `${i.product_name} x${i.quantity}`)
-                            .join(', ')
+                        ? order.items.map((i) => `${i.product_name} x${i.quantity}`).join(', ')
                         : '—'}
                     </td>
                     <td className="total-cell">{money(Number(order.total_price))}</td>
                     <td>
-                      <span className={`adm-status-v2 ${order.status}`}>
-                        {order.status}
-                      </span>
+                      <span className={`adm-status-v2 ${order.status}`}>{order.status}</span>
                     </td>
                   </tr>
                 ))}
 
-                {!isLoading && recent.length === 0 && (
+                {!isLoading && !isError && recent.length === 0 && (
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', padding: '2rem' }}>
                       No orders yet.
