@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 const API_URL = process.env.API_URL?.replace(/\/+$/, '')
-const GEMINI_KEY = process.env.GEMINI_API_KEY
+const GEMINI_KEY = process.env.GEMINI_API_KEY?.trim().replace(/^["']|["']$/g, '')
 const MODEL = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash'
 
 const PHONE_RE = /^01[0125][0-9]{8}$/
@@ -367,6 +367,7 @@ ${describeOrders(
         status: res.status,
         model: MODEL,
         details: errorDetails,
+                keyLength: GEMINI_KEY.length,
       })
 
       return fail(
