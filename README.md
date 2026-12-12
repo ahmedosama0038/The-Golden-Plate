@@ -24,14 +24,15 @@ A bilingual (Arabic / English) restaurant website and ordering system: browse th
 
 **Admin panel**
 - Role-based access (admin, cashier, kitchen): each role sees only its own pages and lands on its own screen after login
-- Dashboard and analytics (revenue, orders, weekly sales)
-- Orders and reservations with status updates and a WhatsApp button to contact the customer
+- Dashboard (revenue, orders, dishes served and weekly sales from the backend overview endpoint) and analytics
+- Orders (delivery and dine-in) and reservations with status updates, payment method on completion, and a WhatsApp button to contact the customer
 - Kitchen screen: live dine-in orders refreshed every 15 seconds, with start-preparing and ready actions
-- Cashier screen: create dine-in orders by table, with sizes and extras, sent straight to the kitchen
+- Cashier screen: open and close shifts, create dine-in orders by table through the POS endpoint, track active and carried-over orders, record shift expenses, and close orders with a payment method
+- Shifts overview: opening cash, sales by payment method, expenses, expected cash and difference for every shift
+- Payment methods and cashier accounts management
 - New-order sound alert
 - Menu management: add, edit, hide products, upload images, link extras to products
 - Extras, categories, customers and reviews management
-
 
 ## Tech stack
 
@@ -68,12 +69,9 @@ Open http://localhost:3000.
 
 ## Known limitations
 
-- The cashier can close orders but cannot read them: the backend restricts the orders list to the admin role, so the cashier's "Sent orders" list is kept in the browser (localStorage). The kitchen tracks preparation status, and the backend does not enforce the order of status changes.orders" list is kept in the browser (localStorage) and the kitchen tracks status.
 - `/admin/settings` and `/admin/contact-info` are UI-only (settings are not saved to the backend; contact info is stored in localStorage).
 - The login cookie is httpOnly and set from a server action; the role cookie only drives the UI (the real authorization is enforced by the Laravel API).
-
-The cashier opens/closes shifts, creates dine-in orders through the POS endpoint, and closes them with a payment method. Sent orders are still kept in the browser (localStorage), since the cashier has no endpoint to list orders.
-
+- The shifts overview is built by querying shift summaries by number, because the backend has no endpoint that lists shifts.
 ## Notes
 
 - The frontend was built against a Laravel API developed by a teammate. The API contract (products, sizes, extras, orders) is documented through its Postman collection.
