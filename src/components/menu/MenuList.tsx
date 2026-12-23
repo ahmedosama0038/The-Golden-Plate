@@ -22,6 +22,12 @@ interface Props<T extends MenuListItem> {
 const FALLBACK_IMG =
   "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?q=80&w=600&auto=format&fit=crop";
 
+// ── Cloudinary: نفس الصورة، WebP، ومقاس الكارت ──
+const cdn = (u?: string) =>
+  u && u.includes("/upload/")
+    ? u.replace("/upload/", "/upload/f_auto,q_auto,w_400/")
+    : u || FALLBACK_IMG;
+
 // ── السعر في مكان واحد: أقل سعر لو فيه أحجام ──
 function getPriceLabel(item: MenuListItem, t: (k: DictKey) => string) {
   const currency = t("currency");
@@ -43,6 +49,9 @@ function DishImage({ src, alt }: { src: string; alt: string }) {
         src={currentSrc}
         alt={alt}
         loading="lazy"
+        decoding="async"
+        width={400}
+        height={300}
         onLoad={() => setLoaded(true)}
         onError={() => {
           if (currentSrc !== FALLBACK_IMG) setCurrentSrc(FALLBACK_IMG);
@@ -61,7 +70,7 @@ function MenuRow<T extends MenuListItem>({
   onAdd: (item: T) => void;
 }) {
   const { t } = useLang();
-  const src = item.imageUrl || item.image || FALLBACK_IMG;
+  const src = cdn(item.imageUrl || item.image);
   const hasSizes = !!item.sizes && item.sizes.length > 0;
 
   return (

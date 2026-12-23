@@ -12,6 +12,12 @@ import type { ApiProduct, MenuItem } from '@/types'
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=500&auto=format&fit=crop&q=60'
 
+// ── Cloudinary: نفس الصورة، WebP، ومقاس الكارت ──
+const cdn = (u?: string) =>
+  u && u.includes('/upload/')
+    ? u.replace('/upload/', '/upload/f_auto,q_auto,w_400/')
+    : u || FALLBACK_IMAGE
+
 function getPriceInfo(item: ApiProduct, t: (k: DictKey) => string) {
   const currency = t('currency')
   const sizePrices = (item.sizes ?? [])
@@ -87,7 +93,7 @@ export default function MenuPreview() {
               const { label, hasSizes, price } = getPriceInfo(item, t)
 
               const backendSrc = typeof item.image === 'string' && item.image.length > 0 ? item.image : ''
-              const itemImage  = localImages[id] || localImages[name] || backendSrc || FALLBACK_IMAGE
+              const itemImage  = cdn(localImages[id] || localImages[name] || backendSrc)
 
               return (
                 <div key={id} className="menu-card animate">
@@ -97,6 +103,7 @@ export default function MenuPreview() {
                       alt={name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         if (e.currentTarget.src !== FALLBACK_IMAGE) {
                           e.currentTarget.src = FALLBACK_IMAGE
